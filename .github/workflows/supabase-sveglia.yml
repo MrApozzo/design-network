@@ -1,0 +1,27 @@
+# Tiene sveglio il progetto Supabase (account del sito).
+# Il piano gratuito mette in pausa i progetti dopo 7 giorni senza attività:
+# ogni 3 giorni questa action fa una piccola lettura sul database (la tabella
+# pubblica regole_punti), che conta come attività. Usa solo l'URL e la chiave
+# pubblica già in .env.production, nessun segreto.
+# Se il progetto è già in pausa la lettura fallisce e GitHub manda un'email:
+# va riattivato a mano dalla dashboard di Supabase.
+name: Supabase sveglia
+
+on:
+  schedule:
+    - cron: "17 6 */3 * *"
+  workflow_dispatch:
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Lettura sul database
+        run: |
+          set -a; . ./.env.production; set +a
+          codice=$(curl -s -o risposta.json -w "%{http_code}" \
+            "$VITE_SUPABASE_URL/rest/v1/regole_punti?select=*&limit=1" \
+            -H "apikey: $VITE_SUPABASE_ANON_KEY")
+          echo "HTTP $codice"; cat risposta.json; echo
+          test "$codice" = "200"
