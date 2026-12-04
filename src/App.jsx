@@ -5454,7 +5454,7 @@ function App() {
   // appena più chiaro dello sfondo, così i pallini che passano dietro non
   // disturbano la lettura.
   // Colore della sola parola "Design" nel titolo.
-  const COLORE_DESIGN = "#FF7A00"
+  const COLORE_DESIGN = "#FF0707"
   const stileEvidenziatore = {
     background: "#efefef", padding: "1px 3px", margin: "0 -3px",
     boxDecorationBreak: "clone", WebkitBoxDecorationBreak: "clone",
