@@ -2543,12 +2543,13 @@ function App() {
     // scorrere il grafo nel test dell'hover — il gate REALE per l'etichetta
     // di ogni singolo prodotto è per-nodo (vedi disegnaTutto), sul suo
     // raggio effettivo, non su questo valore generico.
-    // Sotto il 60% di zoom (i prodotti sono ancora pallini col colore
-    // segnaposto) si possono cliccare e hoverare solo designer e scritte dei
-    // designer; nella vista Prodotti i prodotti restano sempre cliccabili.
-    const ZOOM_MIN_PRODOTTI_INTERATTIVI = 0.6
-    function prodottiInterattivi() {
-      return modelloVista === "prodotti" || zoomT() >= ZOOM_MIN_PRODOTTI_INTERATTIVI
+    // Un prodotto si può cliccare e hoverare solo quando mostra la sua foto
+    // (raggio oltre la soglia della foto); finché è un pallino col colore
+    // segnaposto restano interattivi solo designer e scritte dei designer.
+    // Nella vista Prodotti i prodotti restano sempre cliccabili.
+    const SOGLIA_FOTO_PRODOTTO_PX = isMobile ? 6 : 12
+    function prodottoInterattivo(node) {
+      return modelloVista === "prodotti" || (animated[node]?.r ?? 0) > SOGLIA_FOTO_PRODOTTO_PX
     }
 
     function labelProdottiVisibili() {
@@ -3359,7 +3360,7 @@ function App() {
         if (pos.x < -estSx - r || pos.x > w + r || pos.y < -r || pos.y > h + r) return
 
         ctx.globalAlpha = alpha
-        const sogliaImg = attr.tipo === "designer" ? 0 : (isMobile ? 6 : 12)
+        const sogliaImg = attr.tipo === "designer" ? 0 : SOGLIA_FOTO_PRODOTTO_PX
         const foto = r > sogliaImg ? immagineNodo(attr.imgSrc, r) : null
         const haImg = !!foto
 
@@ -4703,16 +4704,16 @@ function App() {
 
         if (!prodottoCliccato) {
           let prodottoHover = null
-          if ((labelProdottiVisibili() || vistaInterna === "timeline") && prodottiInterattivi()) {
+          if (labelProdottiVisibili() || vistaInterna === "timeline") {
             graph.forEachNode((node, attr) => {
-              if (attr.tipo !== "prodotto") return
+              if (attr.tipo !== "prodotto" || !prodottoInterattivo(node)) return
               const pos = posizioneVisivaNodo(node, attr)
               const r = animated[node]?.r ?? STILE.zoom_prodotto_min
               if (Math.sqrt((mx - pos.x) ** 2 + (my - pos.y) ** 2) < r) prodottoHover = node
             })
             if (!prodottoHover && !isMobile) {
               if (prodottoHoverAttivo && (dentroEtichetta(prodottoHoverAttivo, mx, my) || dentroRettangolo(rettangoloHoverIniziale, mx, my))) prodottoHover = prodottoHoverAttivo
-              else graph.forEachNode((node, attr) => { if (attr.tipo === "prodotto" && dentroEtichetta(node, mx, my)) prodottoHover = node })
+              else graph.forEachNode((node, attr) => { if (attr.tipo === "prodotto" && prodottoInterattivo(node) && dentroEtichetta(node, mx, my)) prodottoHover = node })
               if (prodottoHover && prodottoHover !== prodottoHoverAttivo) rettangoloHoverIniziale = rettangoliEtichette.get(prodottoHover) ?? null
             }
             if (prodottoHover !== prodottoHoverAttivo) { prodottoHoverAttivo = prodottoHover; if (prodottoHover) ultimoProdottoHover = prodottoHover; richiediDisegnoOverlay(18) }
@@ -4831,9 +4832,8 @@ function App() {
         }
 
         let trovato = null
-        const prodottiCliccabili = prodottiInterattivi()
         graph.forEachNode((node, attr) => {
-          if (attr.tipo === "prodotto" && !prodottiCliccabili) return
+          if (attr.tipo === "prodotto" && !prodottoInterattivo(node)) return
           const pos = posizioneVisivaNodo(node, attr)
           const r = animated[node]?.r ?? (attr.tipo === "designer" ? STILE.zoom_designer_min : STILE.zoom_prodotto_min)
           if (Math.sqrt((mx - pos.x) ** 2 + (my - pos.y) ** 2) < r) trovato = { node, attr }
@@ -4847,7 +4847,7 @@ function App() {
             trovato = { node: inHover, attr: graph.getNodeAttributes(inHover) }
           } else {
             graph.forEachNode((node, attr) => {
-              if (((attr.tipo === "prodotto" && prodottiCliccabili) || attr.tipo === "designer") && dentroEtichetta(node, mx, my)) trovato = { node, attr }
+              if (((attr.tipo === "prodotto" && prodottoInterattivo(node)) || attr.tipo === "designer") && dentroEtichetta(node, mx, my)) trovato = { node, attr }
             })
           }
         }
