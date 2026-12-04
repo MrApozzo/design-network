@@ -2600,7 +2600,26 @@ function App() {
       return v
     }
 
+    // Desktop: anche le scritte dei pallini attivano l'hover. Ogni frame
+    // registra il rettangolo di ogni etichetta disegnata (coordinate schermo);
+    // l'hit-test del mousemove usa solo quelli del frame più recente.
+    const rettangoliEtichette = new Map()
+    let numeroFrameEtichette = 0
+    // Quando l'hover parte dalla scritta, il pallino si ingrandisce e la
+    // scritta scivola a destra: si tiene anche il rettangolo di partenza,
+    // così il cursore non la "perde" e l'hover non tremola.
+    let rettangoloHoverIniziale = null
+    const registraEtichetta = (node, x0, y0, x1, y1) => {
+      if (!isMobile) rettangoliEtichette.set(node, { x0, y0, x1, y1, frame: numeroFrameEtichette })
+    }
+    const dentroEtichetta = (node, mx, my) => {
+      const q = rettangoliEtichette.get(node)
+      return !!q && q.frame === numeroFrameEtichette && mx >= q.x0 && mx <= q.x1 && my >= q.y0 && my <= q.y1
+    }
+    const dentroRettangolo = (q, mx, my) => !!q && mx >= q.x0 && mx <= q.x1 && my >= q.y0 && my <= q.y1
+
     function disegnaTutto() {
+      numeroFrameEtichette++
       const ctx = overlayCanvas.getContext("2d")
       ctx.setTransform(1, 0, 0, 1, 0, 0)
       ctx.clearRect(0, 0, overlayCanvas.width, overlayCanvas.height)
@@ -3401,6 +3420,9 @@ function App() {
           ctx.font = `${STILE.label_date_peso} ${dimensioneEtichettaDesigner - 1}px Roboto`
           ctx.fillStyle = STILE.label_date_colore
           ctx.fillText(date, lx, ly)
+          if (alphaEtichettaDesigner > 0.3) {
+            registraEtichetta(node, lx - pad, lyStart - dimensioneEtichettaDesigner, lx + Math.max(wNome, wCognome, wDate) + pad, ly + pad)
+          }
         }
 
         // Mobile, viste Designer/Aziende: le etichette (top e normali) non
@@ -3433,6 +3455,12 @@ function App() {
           ctx.fillStyle = STILE.label_prodotto_colore
           ctx.textAlign = "left"
           ctx.fillText(attr.label, pos.x + r + STILE.label_offset, pos.y + dimensioneEtichettaProdotto / 3)
+          if (alpha * opacitaLabelProdotto > 0.3) {
+            const xEt = pos.x + r + STILE.label_offset
+            const larghezzaEt = Math.max(ctx.measureText(attr.label).width, dimensioneEtichettaProdotto * 2)
+            const righeEt = attr.dati.anno ? (dimensioneEtichettaProdotto > 5 ? 3 : 2) : 1
+            registraEtichetta(node, xEt - 2, pos.y - dimensioneEtichettaProdotto * 0.75, xEt + larghezzaEt + 2, pos.y + dimensioneEtichettaProdotto / 3 + (dimensioneEtichettaProdotto + 1) * (righeEt - 1) + 3)
+          }
           if (attr.dati.anno) {
             ctx.font = `300 ${dimensioneEtichettaProdotto - 1}px Roboto`
             ctx.fillStyle = STILE.label_prodotto_anno_colore
@@ -4660,6 +4688,11 @@ function App() {
               const r = animated[node]?.r ?? STILE.zoom_prodotto_min
               if (Math.sqrt((mx - pos.x) ** 2 + (my - pos.y) ** 2) < r) prodottoHover = node
             })
+            if (!prodottoHover && !isMobile) {
+              if (prodottoHoverAttivo && (dentroEtichetta(prodottoHoverAttivo, mx, my) || dentroRettangolo(rettangoloHoverIniziale, mx, my))) prodottoHover = prodottoHoverAttivo
+              else graph.forEachNode((node, attr) => { if (attr.tipo === "prodotto" && dentroEtichetta(node, mx, my)) prodottoHover = node })
+              if (prodottoHover && prodottoHover !== prodottoHoverAttivo) rettangoloHoverIniziale = rettangoliEtichette.get(prodottoHover) ?? null
+            }
             if (prodottoHover !== prodottoHoverAttivo) { prodottoHoverAttivo = prodottoHover; if (prodottoHover) ultimoProdottoHover = prodottoHover; richiediDisegnoOverlay(18) }
           } else if (prodottoHoverAttivo !== null) { prodottoHoverAttivo = null; richiediDisegnoOverlay(18) }
 
@@ -4672,6 +4705,11 @@ function App() {
                 const r = animated[node]?.r ?? STILE.zoom_designer_min
                 if (Math.sqrt((mx - pos.x) ** 2 + (my - pos.y) ** 2) < r) nodoHover = node
               })
+              if (!nodoHover && !isMobile) {
+                if (nodoHoverAttivo && (dentroEtichetta(nodoHoverAttivo, mx, my) || dentroRettangolo(rettangoloHoverIniziale, mx, my))) nodoHover = nodoHoverAttivo
+                else graph.forEachNode((node, attr) => { if (attr.tipo === "designer" && dentroEtichetta(node, mx, my)) nodoHover = node })
+                if (nodoHover && nodoHover !== nodoHoverAttivo) rettangoloHoverIniziale = rettangoliEtichette.get(nodoHover) ?? null
+              }
             }
             if (nodoHover !== nodoHoverAttivo) {
               nodoHoverAttivo = nodoHover
@@ -4776,6 +4814,19 @@ function App() {
           const r = animated[node]?.r ?? (attr.tipo === "designer" ? STILE.zoom_designer_min : STILE.zoom_prodotto_min)
           if (Math.sqrt((mx - pos.x) ** 2 + (my - pos.y) ** 2) < r) trovato = { node, attr }
         })
+        // Desktop: il clic sulla scritta vale come clic sul pallino. Prima il
+        // nodo già in hover dalla scritta (anche se nel frattempo la scritta è
+        // scivolata col pallino ingrandito), poi qualunque scritta sotto il cursore.
+        if (!trovato && !isMobile) {
+          const inHover = prodottoHoverAttivo || nodoHoverAttivo
+          if (inHover && graph.hasNode(inHover) && (dentroEtichetta(inHover, mx, my) || dentroRettangolo(rettangoloHoverIniziale, mx, my))) {
+            trovato = { node: inHover, attr: graph.getNodeAttributes(inHover) }
+          } else {
+            graph.forEachNode((node, attr) => {
+              if ((attr.tipo === "prodotto" || attr.tipo === "designer") && dentroEtichetta(node, mx, my)) trovato = { node, attr }
+            })
+          }
+        }
 
         // Le aziende non sono nodi del grafo: hit-test a parte, solo in
         // vista Aziende. Click su un pallino azienda apre il suo pannello
