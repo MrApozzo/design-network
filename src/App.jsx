@@ -355,6 +355,9 @@ let MAX_CAMERA_RATIO = MAX_CAMERA_RATIO_BASE
 // da garantire sempre lo stesso zoom massimo assoluto, indipendente dalla scala
 // del contenuto.
 const MIN_CAMERA_RATIO_BASE = viewportMobile() ? 0.02 : 0.05
+// Quanto in più ingrandisce il 100% rispetto alla taratura precedente
+// (?zoomextra=… nell'indirizzo per provare altri valori).
+const ZOOM_EXTRA_100 = Number(new URLSearchParams(window.location.search).get("zoomextra")) || (viewportMobile() ? 1.25 : 1.6)
 let MIN_CAMERA_RATIO = MIN_CAMERA_RATIO_BASE
 // Rapporto che identifica il 100% storico. Su mobile il limite fisico può
 // proseguire oltre senza cambiare atterraggi e tarature già approvati.
@@ -2124,7 +2127,7 @@ function App() {
       // Limite di dettaglio condiviso fra Designer e Aziende.
       // Il rapporto storico resta il 100% e continua a guidare atterraggi e
       // curve visive. Solo mobile aggiunge un tratto di camera fino al 120%.
-      CAMERA_RATIO_100 = calcolaRatioDettaglio(parametriInquadratura(), raggioMassimoOrbitaCondivisa) / (1.5 * (isMobile ? 1.4 : 1))
+      CAMERA_RATIO_100 = calcolaRatioDettaglio(parametriInquadratura(), raggioMassimoOrbitaCondivisa) / (1.5 * (isMobile ? 1.4 : 1) * ZOOM_EXTRA_100)
       MIN_CAMERA_RATIO = isMobile ? CAMERA_RATIO_100 / 1.2 : CAMERA_RATIO_100
       renderer.setSetting("minCameraRatio", MIN_CAMERA_RATIO)
       // 0% desktop = fit completo; mobile = fit dinamico dell'altezza condivisa.
@@ -2494,6 +2497,28 @@ function App() {
       return dimensioniGalassia(pxPerUnit()).center * taraturaZoom().center * scalaPalliniDettaglio()
     }
 
+    // Effetto "lavagna": da metà zoom in su il fattore delle orbite prodotto
+    // non cambia più con lo zoom (resta quello del 100%), così i prodotti
+    // restano fermi rispetto alla griglia di sfondo e ai centri dei designer
+    // mentre si zooma, come disegnati su un'unica superficie. Sotto il 20%
+    // resta la curva di taratura (galassie lontane più leggibili), fra 20 e
+    // 45% un raccordo morbido. Le dimensioni dei pallini non cambiano.
+    // ?lavagna=0 nell'indirizzo ripristina il comportamento precedente.
+    const ORBITE_LIBERE = new URLSearchParams(window.location.search).get("lavagna") === "0"
+    // Su desktop il valore di taratura al 100% (1) farebbe collassare le
+    // galassie fra 50 e 65%: si usa un valore intermedio, compensato dallo
+    // zoom massimo più profondo (ZOOM_EXTRA_100).
+    const ORBITA_FISSA_DESKTOP = 1.8
+    const PARAMETRO_ORBITA = Number(new URLSearchParams(window.location.search).get("orbita")) || null
+    function fattoreOrbita() {
+      const t = zoomT()
+      const taratura = fattoriTaraturaZoom(t, true, isMobile).orbit
+      if (ORBITE_LIBERE) return taratura
+      const fisso = PARAMETRO_ORBITA ?? (isMobile ? fattoriTaraturaZoom(1, true, true).orbit : ORBITA_FISSA_DESKTOP)
+      const s = Math.max(0, Math.min(1, (t - 0.2) / 0.25))
+      return lerp(taratura, fisso, s * s * (3 - 2 * s))
+    }
+
     // Disegno, collegamenti e hit-test condividono la correzione orbitale.
     // I centri e le coordinate del layout restano invariati.
     function posizioneVisivaNodo(node, attr) {
@@ -2503,7 +2528,7 @@ function App() {
       // le direzioni), invece di azzerare sempre l'effetto in vista Aziende.
       const inAziende = vistaInterna === "aziende"
       const peso = attr.pesoTaraturaOrbita ?? (vistaInterna === "designer" || inAziende ? 1 : 0)
-      const extra = (fattoriTaraturaZoom(zoomT(), true, isMobile).orbit * enfasiPanoramicaAnimata(attr, "orbit") - 1) * peso
+      const extra = (fattoreOrbita() * enfasiPanoramicaAnimata(attr, "orbit") - 1) * peso
       const ancoraX = inAziende ? attr.ancoraAziendaX : attr.ancoraDesignerX
       const ancoraY = inAziende ? attr.ancoraAziendaY : attr.ancoraDesignerY
       const orbitaX = inAziende ? attr.aziendaOrbitaX : attr.orbitaX
