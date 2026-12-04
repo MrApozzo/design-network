@@ -2604,6 +2604,11 @@ function App() {
     // registra il rettangolo di ogni etichetta disegnata (coordinate schermo);
     // l'hit-test del mousemove usa solo quelli del frame più recente.
     const rettangoliEtichette = new Map()
+    // Hover/clic su un designer (o hover su un prodotto): opacità delle
+    // etichette (scritta e barra) degli ALTRI movimenti.
+    const ALPHA_FUORI_MOVIMENTO = 0.1
+    // Ingrandimento della scritta del pallino in hover (desktop e mobile).
+    const SCALA_SCRITTA_HOVER = 1.6
     let numeroFrameEtichette = 0
     // Quando l'hover parte dalla scritta, il pallino si ingrandisce e la
     // scritta scivola a destra: si tiene anche il rettangolo di partenza,
@@ -2649,7 +2654,12 @@ function App() {
         : lerp(1, 2.3, easeLabelProdotti)
       const scalaLabelVistaProdotti = lerp(1, targetLabelProdotti, presenzaProdotti)
       const labelProdottoSize = clamp(STILE.label_prodotto_grafo * ppuVisiva, STILE.label_prodotto_px_min, STILE.label_prodotto_px_max) * taraturaZoom().label * scalaEtichetteProdottiDettaglio() * scalaLabelVistaProdotti
-      const designerCategoriaAttiva = designerCliccato || nodoHoverAttivo
+      // In hover su un prodotto si isola il movimento del suo designer (il
+      // primo dei suoi designer che appartiene a un movimento).
+      const designerDelProdottoHover = !designerCliccato && !nodoHoverAttivo && prodottoHoverAttivo && graph.hasNode(prodottoHoverAttivo)
+        ? graph.neighbors(prodottoHoverAttivo).find(n => graph.getNodeAttribute(n, "tipo") === "designer" && etichetteCorrentiDesigner.some(et => et.gruppo.has(n))) ?? null
+        : null
+      const designerCategoriaAttiva = designerCliccato || nodoHoverAttivo || designerDelProdottoHover
       const categoriaAttiva = modelloVista === "designer" && designerCategoriaAttiva
         ? etichetteCorrentiDesigner.find(et => et.gruppo.has(designerCategoriaAttiva)) : null
       const nodiCategoriaAttiva = new Set()
@@ -3008,7 +3018,7 @@ function App() {
       const etichetteProdottiAlpha = Math.max(0, 1 - etichetteAzAlphaAnimata - etichetteDesignerAlphaAnimata) * easeEtichetteCategorieProdotti
       if (etichetteDesignerAlphaAnimata >= 0.01) {
         etichetteCorrentiDesigner.forEach((et) => {
-          ctx.globalAlpha = etichetteDesignerAlphaAnimata * (categoriaAttiva && et !== categoriaAttiva ? 0.2 : 1)
+          ctx.globalAlpha = etichetteDesignerAlphaAnimata * (categoriaAttiva && et !== categoriaAttiva ? ALPHA_FUORI_MOVIMENTO : 1)
           disegnaSoloRigaVerticale({ ...et, numero: String(et.numero).padStart(2, "0") }, 1, 1, false, true)
         })
       }
@@ -3170,11 +3180,15 @@ function App() {
         } else if (hoverAttivo) {
           alphaTarget = collegati.has(node) ? 1 : STILE.hover_opacita_altri
         }
-        if (categoriaAttiva) alphaTarget = nodiCategoriaAttiva.has(node) ? 1 : 0.2
+        // In hover cambiano solo le etichette dei movimenti; i pallini si
+        // attenuano solo col clic su un designer.
+        if (categoriaAttiva && designerCliccato) alphaTarget = nodiCategoriaAttiva.has(node) ? 1 : 0.2
         if (categoriaAttivaAz) alphaTarget = nomiAziendeCategoriaAttivaAz.has(attr.dati?.azienda) ? 1 : 0.2
         // Filtro attivo: trasparenza (non grigio), così si adatta a qualsiasi sfondo.
         if (filtroAttivoRef.current && !filtroAttivoRef.current.nodi.has(node)) alphaTarget = Math.min(alphaTarget, ALPHA_FUORI_FILTRO)
         animated[node].r = lerpOverlay(animated[node].r, rTarget, STILE.lerp_velocita)
+        const inHover = node === nodoHoverAttivo || node === prodottoHoverAttivo
+        animated[node].scritta = lerpOverlay(animated[node].scritta ?? 1, inHover ? SCALA_SCRITTA_HOVER : 1, STILE.lerp_velocita)
         animated[node].alpha = lerpOverlay(animated[node].alpha, alphaTarget, STILE.lerp_velocita)
       })
 
@@ -3382,7 +3396,7 @@ function App() {
           const correzioneTopLabel30 = principale
             ? lerp(1, correzioneStrutturaleMobile30(0.85), designerAlphaAnimata)
             : 1
-          const dimensioneEtichettaDesigner = labelDesignerSize * correzioneDesigner20 * enfasiPanoramica(principale) * (principale ? taraturaEtichetteStrutturali.topLabel : 1) * correzioneTopLabel30
+          const dimensioneEtichettaDesigner = (animated[node]?.scritta ?? 1) * labelDesignerSize * correzioneDesigner20 * enfasiPanoramica(principale) * (principale ? taraturaEtichetteStrutturali.topLabel : 1) * correzioneTopLabel30
           const alphaEtichettaDesigner = alpha
           const cognome = attr.dati.cognome || attr.label.split(" ").pop()
           const nome = attr.label.slice(0, attr.label.length - cognome.length).trim()
@@ -3449,7 +3463,7 @@ function App() {
           // Top e normali mantengono la dimensione tipografica di base.
           const prodottoMinore = !attr.dati?.top && !IMMAGINI_ESISTENTI.has(attr.dati?.foto)
           const scalaEtichetta = prodottoMinore ? 0.5 : 1
-          const dimensioneEtichettaProdotto = Math.max(4, labelProdottoSize * scalaEtichetta)
+          const dimensioneEtichettaProdotto = Math.max(4, labelProdottoSize * scalaEtichetta) * (animated[node]?.scritta ?? 1)
           ctx.globalAlpha = alpha * opacitaLabelProdotto
           ctx.font = `${STILE.label_prodotto_peso} ${dimensioneEtichettaProdotto}px Roboto`
           ctx.fillStyle = STILE.label_prodotto_colore
@@ -3591,7 +3605,7 @@ function App() {
       const etichetteDesignerAlpha = etichetteDesignerAlphaAnimata
       if (etichetteDesignerAlpha >= 0.01) {
         etichetteCorrentiDesigner.forEach((et) => {
-          ctx.globalAlpha = etichetteDesignerAlpha * (categoriaAttiva && et !== categoriaAttiva ? 0.2 : 1)
+          ctx.globalAlpha = etichetteDesignerAlpha * (categoriaAttiva && et !== categoriaAttiva ? ALPHA_FUORI_MOVIMENTO : 1)
           disegnaEtichettaVerticale(et, String(et.numero).padStart(2, "0"))
         })
         ctx.globalAlpha = 1
@@ -5426,6 +5440,14 @@ function App() {
     )
   }
 
+  // Evidenziatore dietro ogni riga del testo della banda a sinistra: un grigio
+  // appena più chiaro dello sfondo, così i pallini che passano dietro non
+  // disturbano la lettura.
+  const stileEvidenziatore = {
+    background: "#efefef", padding: "1px 3px", margin: "0 -3px",
+    boxDecorationBreak: "clone", WebkitBoxDecorationBreak: "clone",
+  }
+
   function renderManifestoBody() {
     return (
       <>
@@ -5808,17 +5830,17 @@ function App() {
           transition: "opacity 0.9s ease, transform 0.9s ease",
         }}>
           <div style={{ fontFamily: "'Roboto Serif', serif", fontWeight: 500, fontStyle: "italic", fontSize: 13 * uiScale, color: "#1a1a1a", letterSpacing: 0.3, lineHeight: 1.3 }}>
-            Design — encyclopédie visuelle 1880–1980
+            <span style={stileEvidenziatore}>Design — encyclopédie visuelle 1880–1980</span>
           </div>
           <div style={{ fontFamily: "'Roboto Serif', serif", fontWeight: 400, fontStyle: "italic", fontSize: 13 * uiScale, color: "#1a1a1a", marginTop: 6 * uiScale, lineHeight: 1.3 }}>
-            {t.sottotitolo}
+            <span style={stileEvidenziatore}>{t.sottotitolo}</span>
           </div>
           <div style={{ display: "flex", flexDirection: "column", gap: 8 * uiScale, marginTop: 10 * uiScale, opacity: 1, maxHeight: 300, overflow: "hidden" }}>
             <p style={{ fontFamily: "Roboto, sans-serif", fontWeight: 300, fontSize: 11 * uiScale, color: "#888", lineHeight: 1.35, margin: 0 }}>
-              {t.paragrafo1}
+              <span style={stileEvidenziatore}>{t.paragrafo1}</span>
             </p>
             <p style={{ fontFamily: "Roboto, sans-serif", fontWeight: 300, fontSize: 11 * uiScale, color: "#888", lineHeight: 1.35, margin: 0 }}>
-              {t.paragrafo2}
+              <span style={stileEvidenziatore}>{t.paragrafo2}</span>
             </p>
           </div>
         </div>
