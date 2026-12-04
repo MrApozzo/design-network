@@ -2543,6 +2543,14 @@ function App() {
     // scorrere il grafo nel test dell'hover — il gate REALE per l'etichetta
     // di ogni singolo prodotto è per-nodo (vedi disegnaTutto), sul suo
     // raggio effettivo, non su questo valore generico.
+    // Sotto il 60% di zoom (i prodotti sono ancora pallini col colore
+    // segnaposto) si possono cliccare e hoverare solo designer e scritte dei
+    // designer; nella vista Prodotti i prodotti restano sempre cliccabili.
+    const ZOOM_MIN_PRODOTTI_INTERATTIVI = 0.6
+    function prodottiInterattivi() {
+      return modelloVista === "prodotti" || zoomT() >= ZOOM_MIN_PRODOTTI_INTERATTIVI
+    }
+
     function labelProdottiVisibili() {
       return prodottoPxTipico() * STILE.prodotto_scala_top >= STILE.label_prodotto_soglia_raggio_px
     }
@@ -4695,7 +4703,7 @@ function App() {
 
         if (!prodottoCliccato) {
           let prodottoHover = null
-          if (labelProdottiVisibili() || vistaInterna === "timeline") {
+          if ((labelProdottiVisibili() || vistaInterna === "timeline") && prodottiInterattivi()) {
             graph.forEachNode((node, attr) => {
               if (attr.tipo !== "prodotto") return
               const pos = posizioneVisivaNodo(node, attr)
@@ -4823,7 +4831,9 @@ function App() {
         }
 
         let trovato = null
+        const prodottiCliccabili = prodottiInterattivi()
         graph.forEachNode((node, attr) => {
+          if (attr.tipo === "prodotto" && !prodottiCliccabili) return
           const pos = posizioneVisivaNodo(node, attr)
           const r = animated[node]?.r ?? (attr.tipo === "designer" ? STILE.zoom_designer_min : STILE.zoom_prodotto_min)
           if (Math.sqrt((mx - pos.x) ** 2 + (my - pos.y) ** 2) < r) trovato = { node, attr }
@@ -4837,7 +4847,7 @@ function App() {
             trovato = { node: inHover, attr: graph.getNodeAttributes(inHover) }
           } else {
             graph.forEachNode((node, attr) => {
-              if ((attr.tipo === "prodotto" || attr.tipo === "designer") && dentroEtichetta(node, mx, my)) trovato = { node, attr }
+              if (((attr.tipo === "prodotto" && prodottiCliccabili) || attr.tipo === "designer") && dentroEtichetta(node, mx, my)) trovato = { node, attr }
             })
           }
         }
@@ -5443,6 +5453,8 @@ function App() {
   // Evidenziatore dietro ogni riga del testo della banda a sinistra: un grigio
   // appena più chiaro dello sfondo, così i pallini che passano dietro non
   // disturbano la lettura.
+  // Colore della sola parola "Design" nel titolo.
+  const COLORE_DESIGN = "#FF7A00"
   const stileEvidenziatore = {
     background: "#efefef", padding: "1px 3px", margin: "0 -3px",
     boxDecorationBreak: "clone", WebkitBoxDecorationBreak: "clone",
@@ -5452,7 +5464,7 @@ function App() {
     return (
       <>
         <div style={{ fontFamily: "'Roboto Serif', serif", fontWeight: 500, fontStyle: "italic", fontSize: 14, color: "#1a1a1a", marginBottom: 16 }}>
-          Design — encyclopédie visuelle 1880–1980
+          <span style={{ color: COLORE_DESIGN }}>Design</span> — encyclopédie visuelle 1880–1980
         </div>
         {t.manifestoParagrafi.map((par, i) => (
           <p key={i} style={{ fontFamily: "Roboto, sans-serif", fontWeight: 300, fontSize: 12, color: "#888", lineHeight: 1.6, marginTop: i === 0 ? 0 : 12, marginBottom: 0 }}>
@@ -5708,7 +5720,7 @@ function App() {
           <div style={{ position: "relative" }}>
             <div
               style={{ fontFamily: "'Roboto Serif', serif", fontWeight: 500, fontStyle: "italic", fontSize: 13, color: "#1a1a1a", letterSpacing: 0.3, lineHeight: 1.3, marginLeft: 9, paddingRight: 36 }}>
-              Design — encyclopédie visuelle 1880–1980
+              <span style={{ color: COLORE_DESIGN }}>Design</span> — encyclopédie visuelle 1880–1980
             </div>
             <button onClick={() => menuApertoMobile ? chiudiMenu() : setMenuApertoMobile(true)}
               style={{
@@ -5830,7 +5842,7 @@ function App() {
           transition: "opacity 0.9s ease, transform 0.9s ease",
         }}>
           <div style={{ fontFamily: "'Roboto Serif', serif", fontWeight: 500, fontStyle: "italic", fontSize: 13 * uiScale, color: "#1a1a1a", letterSpacing: 0.3, lineHeight: 1.3 }}>
-            <span style={stileEvidenziatore}>Design — encyclopédie visuelle 1880–1980</span>
+            <span style={stileEvidenziatore}><span style={{ color: COLORE_DESIGN }}>Design</span> — encyclopédie visuelle 1880–1980</span>
           </div>
           <div style={{ fontFamily: "'Roboto Serif', serif", fontWeight: 400, fontStyle: "italic", fontSize: 13 * uiScale, color: "#1a1a1a", marginTop: 6 * uiScale, lineHeight: 1.3 }}>
             <span style={stileEvidenziatore}>{t.sottotitolo}</span>
