@@ -2900,6 +2900,7 @@ function App() {
       const tSpessoreProdotti = Math.max(0, Math.min(1, (zoomT() - 0.2) / 0.2))
       const easeSpessoreProdotti = tSpessoreProdotti * tSpessoreProdotti * (3 - 2 * tSpessoreProdotti)
       const FATTORE_SPESSORE_RIGA_PRODOTTI = lerp(0.3, 1, easeSpessoreProdotti)
+      const MARGINE_BARRA_PERIODO_ANNI = 0.4
       const geometriaEtichettaVerticale = (et, scalaEtichetta = 1, estensioneBarra = 1, vistaProdotti = false) => {
         const f = fattoreScalaEtichette()
         // Vista Prodotti: la riga coincide con la x del centro del pallino
@@ -2907,9 +2908,20 @@ function App() {
         // di griglia dell'etichetta e quella precedente — mezzo passo di
         // griglia in unità-grafo (non un offset fisso in pixel), così resta
         // sempre "a metà tra due pallini" a qualunque zoom o densità.
-        const margineSinistroCategoria = vistaProdotti ? 0 : 30 * f * scalaEtichetta
         const pInizio = renderer.graphToViewport({ x: et.xInizio, y: et.y })
-        const lx = pInizio.x - margineSinistroCategoria
+        // Barre dei periodi (Designer/Aziende): la distanza dal primo designer
+        // è in anni, cioè in unità della mappa, non in pixel: la barra resta
+        // ferma rispetto alla griglia mentre si zooma ("lavagna"). Solo quando
+        // la mappa è molto lontana si allarga quanto basta per non toccare
+        // il pallino del designer.
+        let lx
+        if (vistaProdotti) {
+          lx = pInizio.x
+        } else {
+          const pxPerAnno = Math.abs(renderer.graphToViewport({ x: annoToX(ANNO_MIN + 1), y: 0 }).x - renderer.graphToViewport({ x: annoToX(ANNO_MIN), y: 0 }).x)
+          const margine = Math.max(MARGINE_BARRA_PERIODO_ANNI * pxPerAnno, designerPxTipico() + 3)
+          lx = pInizio.x - margine + 4 * f
+        }
         const ly = pInizio.y
         const lyTesto = vistaProdotti
           ? renderer.graphToViewport({ x: et.xInizio, y: et.y + PASSO_GRIGLIA_PRODOTTI / 2 }).y
@@ -2944,11 +2956,11 @@ function App() {
         // faceva crescere la barra fino a circa 2–2,5 px. La raccordiamo tra
         // 55% e 65% e poi la manteniamo a un massimo di 1 px. Mobile e barre
         // della vista Prodotti conservano esattamente il comportamento attuale.
-        const tLimite = limitaCorrenteDesktop && !isMobile
-          ? Math.max(0, Math.min(1, (zoomT() - 0.55) / 0.1))
-          : 0
+        // Barre dei periodi Designer: spessore pieno solo allo 0%, poi entro
+        // il 10% scendono a una linea sottile, fissa a qualunque zoom.
+        const tLimite = limitaCorrenteDesktop ? Math.max(0, Math.min(1, zoomT() / 0.1)) : 0
         const easeLimite = tLimite * tLimite * (3 - 2 * tLimite)
-        ctx.lineWidth = lerp(spessoreBase, Math.min(spessoreBase, 1), easeLimite)
+        ctx.lineWidth = lerp(spessoreBase, Math.min(spessoreBase, isMobile ? 0.6 : 0.75), easeLimite)
         ctx.stroke()
       }
       const disegnaEtichettaVerticale = (et, numero, scalaEtichetta = 1, estensioneBarra = 1, vistaProdotti = false) => {
